@@ -3,6 +3,7 @@
   "name": "AI Usage",
   "description": "Monitor Codex and Claude quotas, credits, and token history",
     "version": "2.2.0",
+  "requires_dms": ">=2.0.0",
   "author": "alcxyz",
   "icon": "monitoring",
   "type": "widget",

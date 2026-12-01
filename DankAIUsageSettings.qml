@@ -3,6 +3,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 
 PluginSettings {
     id: root
@@ -254,7 +255,7 @@ PluginSettings {
                 border.color: Theme.primary
             }
 
-            DankIcon {
+            DIcon {
                 id: groupChevron
 
                 name: "expand_more"
@@ -532,7 +533,7 @@ PluginSettings {
                         color: Theme.surfaceText
                     }
 
-                    DankToggle {
+                    DToggle {
                         id: weeklyBucketToggle
 
                         anchors.verticalCenter: parent.verticalCenter
@@ -624,7 +625,7 @@ PluginSettings {
 
                 Item { width: Math.max(0, parent.width - refreshIntervalValue.width - resetRefreshInterval.width - parent.spacing * 2); height: 1 }
 
-                DankButton {
+                DButton {
                     id: resetRefreshInterval
 
                     text: "Reset to 5 min"
@@ -647,7 +648,7 @@ PluginSettings {
                 width: parent.width
                 height: 68
 
-                DankSlider {
+                DSlider {
                     id: refreshSlider
 
                     anchors.top: parent.top
@@ -667,7 +668,7 @@ PluginSettings {
 
                     readonly property real markerRatio: (5 - refreshSlider.minimum) / (refreshSlider.maximum - refreshSlider.minimum)
 
-                    // DankSlider's four-pixel handle travels across width - 4.
+                    // DSlider's four-pixel handle travels across width - 4.
                     x: Math.round(markerRatio * (parent.width - 4) + 1)
                     y: 15
                     width: 2
@@ -721,7 +722,7 @@ PluginSettings {
             width: parent.width
             spacing: Theme.spacingS
 
-            DankToggle {
+            DToggle {
                 id: codexAutoResetToggle
 
                 width: parent.width
