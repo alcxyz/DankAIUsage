@@ -7,6 +7,7 @@ import qs.Common
 import qs.Widgets
 import qs.Services
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 
 PluginComponent {
     id: root
@@ -2878,7 +2879,7 @@ PluginComponent {
         Row {
             spacing: Theme.spacingS
 
-            DankIcon {
+            DIcon {
                 name: "monitoring"
                 size: Theme.fontSizeLarge
                 color: root.hasError ? Theme.error : Theme.primary
@@ -3047,7 +3048,7 @@ PluginComponent {
         Column {
             spacing: 1
 
-            DankIcon {
+            DIcon {
                 name: "monitoring"
                 size: Theme.fontSizeLarge
                 color: root.hasError ? Theme.error : Theme.primary
@@ -3076,7 +3077,7 @@ PluginComponent {
             }
             implicitHeight: Math.min(popoutColumn.implicitHeight, root.popoutMaxHeight(parentPopout))
 
-            DankFlickable {
+            DFlickable {
                 anchors.fill: parent
                 contentWidth: width
                 contentHeight: popoutColumn.implicitHeight
@@ -3121,7 +3122,7 @@ PluginComponent {
                             }
                         }
 
-                        DankActionButton {
+                        DActionButton {
                             id: refreshButton
                             buttonSize: 28
                             iconName: "refresh"
@@ -3148,7 +3149,7 @@ PluginComponent {
                             onClicked: root.setDropdownMode(root.advancedDropdown ? "simple" : "advanced")
                         }
 
-                        DankActionButton {
+                        DActionButton {
                             id: heatmapButton
                             buttonSize: 30
                             iconName: "local_fire_department"
@@ -3207,7 +3208,7 @@ PluginComponent {
                                 width: parent.width
                                 spacing: Theme.spacingXS
 
-                                DankIcon {
+                                DIcon {
                                     name: "help"
                                     size: Theme.fontSizeMedium
                                     color: Theme.primary
@@ -3318,7 +3319,7 @@ PluginComponent {
                                 width: parent.width
                                 spacing: Theme.spacingXS
 
-                                DankIcon {
+                                DIcon {
                                     name: "campaign"
                                     size: Theme.fontSizeMedium
                                     color: Theme.primary
@@ -3474,7 +3475,7 @@ PluginComponent {
                                                 maximumLineCount: 1
                                             }
 
-                                            DankActionButton {
+                                            DActionButton {
                                                 buttonSize: 24
                                                 iconName: claudePrimeProcess.running ? "hourglass_top" : "bolt"
                                                 iconColor: claudePrimeProcess.running ? Theme.surfaceVariantText : Theme.primary
@@ -3521,7 +3522,7 @@ PluginComponent {
                                         height: 20
                                         visible: root.advancedDropdown && root.providerResets(modelData).length > 0
 
-                                        DankIcon {
+                                        DIcon {
                                             id: resetsIcon
                                             name: "redeem"
                                             size: Theme.fontSizeMedium
@@ -3587,7 +3588,7 @@ PluginComponent {
                                         spacing: Theme.spacingXS
                                         visible: modelData.id === "codex" && root.resetControlsVisible(modelData)
 
-                                        DankToggle {
+                                        DToggle {
                                             id: codexAutoResetToggle
                                             width: parent.width
                                             text: codexResetProcess.running ? "Checking reset..." : !root.codexResetReady ? "Cancel auto reset" : "Auto-use one reset"
@@ -4374,7 +4375,7 @@ PluginComponent {
             anchors.top: parent.top
         }
 
-        DankIcon {
+        DIcon {
             id: tokenSwitchIcon
             name: "expand_more"
             size: 16
@@ -4604,7 +4605,7 @@ PluginComponent {
         property string level: "info"
         implicitHeight: Math.max(noticeText.implicitHeight, noticeIcon.height)
 
-        DankIcon {
+        DIcon {
             id: noticeIcon
             name: root.noticeIcon(noticeRow.level)
             size: Theme.fontSizeMedium
@@ -4673,7 +4674,7 @@ PluginComponent {
             border.color: Theme.primary
         }
 
-        DankIcon {
+        DIcon {
             id: sectionChevron
             name: "expand_more"
             size: 18
@@ -4744,7 +4745,7 @@ PluginComponent {
             color: historyCheckbox.checked ? Theme.primary : "transparent"
             border.width: 1
             border.color: historyCheckbox.activeFocus ? Theme.primary : Theme.surfaceVariantText
-            DankIcon {
+            DIcon {
                 anchors.centerIn: parent
                 name: "check"
                 size: 16
