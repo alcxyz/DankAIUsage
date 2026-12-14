@@ -49,9 +49,19 @@ tracked period and disables tracking. See
 dankaiusage codex-reset status
 dankaiusage codex-reset arm
 dankaiusage codex-reset disarm
+dankaiusage codex-reset expiry-on
+dankaiusage codex-reset expiry-off
+dankaiusage codex-reset check
 ```
 
-See [One-shot Codex reset](codex-reset.md).
+`arm` and `disarm` control **Auto-use one reset**; `expiry-on` and
+`expiry-off` control **Use resets before they expire**. Each off action turns
+off only its own switch, and either one replaces unreadable saved state with
+defaults, turning both off. `check` is what the widget runs on its refresh
+cycle; it does nothing while both switches are off. Each prints a JSON
+status; the `expiryGuard*` fields describe the expiry switch. Add
+`--refresh-interval <seconds>` to match the widget's interval, which also
+sets the expiry window. See [Automatic Codex resets](codex-reset.md).
 
 ## Claude limit reset
 

@@ -6,6 +6,14 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Use resets before they expire** is a new Codex switch, separate from **Auto-use one reset**: it stays on and uses each earned reset shortly before it expires, only when Codex has usage to reset, so held resets are no longer lost. It never fires at 99% usage and is off by default.
+
+### Fixed
+
+- An armed **Auto-use one reset** could wait forever on "Waiting for the next fresh Codex usage check", because the usage summary always took the fresh read a moment before the reset check; the check now retries just after the cooldown ends.
+
 ## [2.2.0] - 2026-11-02
 
 ### Added

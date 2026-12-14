@@ -98,7 +98,7 @@ remain visible in the dropdown.
 - **Usage refresh interval:** three to sixty minutes, five-minute default,
   with a reset-to-default action. It paces quota polling, local history
   scans, and the check of an armed Codex reset, so long intervals can miss a
-  brief expiry window. Claude limit resets are checked separately, at least
+  brief expiry window. The expiry switch widens its window with the interval. Claude limit resets are checked separately, at least
   an hour apart and never closer than two intervals, because Claude
   rate-limits that check ([ADR-0023](adr/ADR-0023-separate-claude-reset-availability-check.md)).
   See [Refresh interval and cooldown](data-sources.md#refresh-interval-and-cooldown)
@@ -114,7 +114,11 @@ remain visible in the dropdown.
 - **Auto-use one reset:** off by default; uses one eligible earned reset at
   99% general Codex usage or shortly before it expires, then turns itself
   off. DMS must be running. The armed state, its expiry, and a cancel action
-  are always shown here and in the dropdown. See
+  are always shown here and in the dropdown.
+- **Use resets before they expire:** off by default; stays on and uses each
+  earned reset shortly before it expires (30 minutes, or three refresh
+  intervals if longer), only when general Codex usage has something to reset.
+  It never fires at 99%. See [Automatic Codex resets](codex-reset.md) and
   [ADR-0010](adr/ADR-0010-one-shot-codex-reset.md).
 
 ## Automation and notifications

@@ -13,6 +13,7 @@ are history, not current decisions; the current ones are listed in the
 | [ADR-0007](ADR-0007-auto-prime-as-window-scheduler.md) | Auto-prime as session-window scheduler | Retired by [ADR-0027](../ADR-0027-remove-five-hour-windows-prime-and-statusline.md), 2026-10-31; replaced by [ADR-0028](../ADR-0028-prime-only-an-idle-reported-five-hour-window.md) |
 | [ADR-0008 history](ADR-0008-codex-duration-based-windows-and-banked-resets-history.md) | Classify Codex windows by duration and expose banked resets | History of [ADR-0008](../ADR-0008-codex-duration-based-windows-and-banked-resets.md) |
 | [ADR-0009 history](ADR-0009-provider-defined-quota-buckets-history.md) | Render provider-defined quota buckets | History of [ADR-0009](../ADR-0009-provider-defined-quota-buckets.md) |
+| [ADR-0010 history](ADR-0010-one-shot-codex-reset-history.md) | Opt-in, one-shot Codex reset scheduling | History of [ADR-0010](../ADR-0010-one-shot-codex-reset.md) |
 | [ADR-0011 history](ADR-0011-local-reset-observation-history-history.md) | Bounded local quota and reset history | History of [ADR-0011](../ADR-0011-local-reset-observation-history.md) |
 | [ADR-0012 history](ADR-0012-optional-persistent-token-totals-history.md) | Optional persistent local token totals | History of [ADR-0012](../ADR-0012-optional-persistent-token-totals.md) |
 | [ADR-0013 history](ADR-0013-dropdown-detail-modes-history.md) | Simple and Advanced dropdown modes | History of [ADR-0013](../ADR-0013-dropdown-detail-modes.md) |

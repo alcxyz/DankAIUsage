@@ -28,13 +28,14 @@ monitoring app.
 - **Left / Used** switch for all percentages and bars at once.
 - Optional **heatmap** bar colors, by usage or by pace, in fixed or theme colors.
 - **Opt-in automation**: a one-shot Codex reset that fires once near expiry
-  or exhaustion, and Claude prime, which starts an idle five-hour window with
-  a tiny request. Both are off by default. The Codex control is always
-  accessible in plugin settings and appears in Advanced when a spendable reset
+  or exhaustion, a Codex switch that uses each held reset just before it
+  expires, and Claude prime, which starts an idle five-hour window with a
+  tiny request. All are off by default. The Codex controls are always
+  accessible in plugin settings and appear in Advanced when a spendable reset
   is available.
-  Armed controls and recovery messages remain visible even with no resets.
-  Arming with no eligible reset leaves the control off; it does not
-  automatically use future credits.
+  Enabled controls and recovery messages remain visible even with no resets.
+  Arming the one-shot with no eligible reset leaves it off; only the expiry
+  switch picks up future credits.
 - **Claude limit resets** granted to your plan are listed with their expiry and
   what they clear; Advanced offers a confirmed **Use reset now** action.
   Nothing is used automatically.
@@ -125,7 +126,7 @@ if needed; the widget recovers on its next refresh.
 |---|---|
 | Reading the dropdown: modes, quota bars, countdowns, local tokens, tracked totals | [docs/dropdown.md](docs/dropdown.md) |
 | Plugin settings, top-bar layout, Claude quota selection | [docs/settings.md](docs/settings.md) |
-| One-shot Codex reset | [docs/codex-reset.md](docs/codex-reset.md) |
+| Automatic Codex resets | [docs/codex-reset.md](docs/codex-reset.md) |
 | Claude limit resets | [docs/claude-reset.md](docs/claude-reset.md) |
 | Reset history, explaining changes, public announcements (Alpha) | [docs/reset-history.md](docs/reset-history.md) |
 | Where the numbers come from, refresh cooldown, Claude prime | [docs/data-sources.md](docs/data-sources.md) |
