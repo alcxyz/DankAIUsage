@@ -63,6 +63,21 @@ PluginSettings {
         return message
     }
 
+    function codexExpiryGuardDetailText() {
+        var message = codexResetStatus.expiryGuardMessage || "Using resets before they expire is off"
+        if (codexResetStatus.expiryGuardUnresolved === true && codexResetStatus.expiryGuardLastAttemptAt
+                && codexResetStatus.expiryGuardCreditId !== codexResetStatus.expiryGuardNextCreditId)
+            message = "Last attempt (" + (codexResetStatus.expiryGuardTitle || "Usage reset") + ", "
+                    + new Date(codexResetStatus.expiryGuardLastAttemptAt).toLocaleString(Qt.locale(), Locale.ShortFormat)
+                    + "): " + message
+        if (codexResetStatus.expiryGuardError) message += "\n" + codexResetStatus.expiryGuardError
+        if (codexResetStatus.expiryGuard === true && codexResetStatus.expiryGuardNextExpiresAt)
+            message = (codexResetStatus.expiryGuardNextTitle || "Usage reset") + " · expires "
+                    + new Date(codexResetStatus.expiryGuardNextExpiresAt).toLocaleString(Qt.locale(), Locale.ShortFormat)
+                    + "\n" + message
+        return message
+    }
+
     Process {
         id: codexResetProcess
 
@@ -75,8 +90,10 @@ PluginSettings {
             try {
                 var status = JSON.parse(root._codexResetOutput.trim())
                 if (typeof status.armed !== "boolean") throw new Error("Invalid reset status")
-                if (status.stateKnown === false)
+                if (status.stateKnown === false) {
                     status.armed = root.codexResetStatus.armed
+                    status.expiryGuard = root.codexResetStatus.expiryGuard
+                }
                 root.codexResetStatus = status
                 root.codexResetReady = status.stateKnown === true
                 parsed = true
@@ -84,6 +101,7 @@ PluginSettings {
                 root.codexResetReady = false
                 root.codexResetStatus = {
                     armed: root.codexResetStatus.armed,
+                    expiryGuard: root.codexResetStatus.expiryGuard,
                     stateKnown: false,
                     message: "Reset status unavailable. Check the helper version and retry."
                 }
@@ -751,6 +769,57 @@ PluginSettings {
                 font.weight: Font.Medium
                 color: root.codexResetStatus.error ? Theme.error
                         : root.codexResetStatus.armed === true ? Theme.warning : Theme.surfaceVariantText
+            }
+
+            DankToggle {
+                id: codexExpiryGuardToggle
+
+                width: parent.width
+                text: codexResetProcess.running ? "Checking reset..."
+                        : !root.codexResetReady ? "Cancel expiry use" : "Use resets before they expire"
+                checked: root.codexResetStatus.expiryGuard === true
+                toggling: codexResetProcess.running
+                enabled: !codexResetProcess.running
+                activeFocusOnTab: true
+                Accessible.role: Accessible.CheckBox
+                Accessible.name: text
+                Accessible.checked: checked
+                Accessible.description: "Uses each earned reset shortly before it expires, and stays on."
+                Accessible.onPressAction: handleClick()
+                Accessible.onToggleAction: handleClick()
+                Keys.onSpacePressed: handleClick()
+                Keys.onReturnPressed: handleClick()
+                onClicked: root.runCodexReset(!root.codexResetReady
+                        || root.codexResetStatus.expiryGuard ? "expiry-off" : "expiry-on")
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    radius: Theme.cornerRadius
+                    border.width: codexExpiryGuardToggle.activeFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
+            }
+
+            StyledText {
+                width: parent.width
+                text: "Uses each reset shortly before it expires, only when Codex has usage to reset. Never fires at 99%; stays on until you turn it off."
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+            }
+
+            StyledText {
+                width: parent.width
+                text: root.codexExpiryGuardDetailText()
+                visible: root.codexResetStatus.stateKnown !== false
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
+                color: root.codexResetStatus.expiryGuardState === "error" || root.codexResetStatus.expiryGuardError ? Theme.error
+                        : root.codexResetStatus.expiryGuardState === "attempted" ? Theme.warning : Theme.surfaceVariantText
             }
         }
     }

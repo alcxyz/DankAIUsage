@@ -162,6 +162,7 @@ PluginComponent {
         }
     }
     property bool _refreshCyclePending: false
+    property bool _codexCheckDeferred: false
 
     function normalizedRefreshInterval(value) {
         var seconds = Number(value)
@@ -429,8 +430,15 @@ PluginComponent {
 
     function resetControlsVisible(provider) {
         return (advancedDropdown && hasSpendableCodexReset(provider)) || codexResetStatus.armed === true
+                || codexResetStatus.expiryGuard === true
                 || codexResetStatus.stateKnown === false || !!codexResetStatus.error
                 || codexResetStatus.state === "attempted"
+    }
+
+    // Either Codex control needs the periodic helper check: the one-shot while
+    // armed, and the expiry guard for as long as it is on.
+    function codexResetChecksActive() {
+        return codexResetStatus.armed === true || codexResetStatus.expiryGuard === true
     }
 
     function hasSpendableCodexReset(provider) {
@@ -524,6 +532,13 @@ PluginComponent {
                 || codexResetStatus.state === "attempted"
     }
 
+    function codexExpiryGuardNeedsAttention() {
+        return codexResetStatus.expiryGuard === true
+                || codexResetStatus.expiryGuardState === "attempted"
+                || codexResetStatus.expiryGuardState === "error"
+                || !!codexResetStatus.expiryGuardError
+    }
+
     function popoutMaxHeight(popout) {
         var screen = popout && popout.screen ? popout.screen : null
         var height = screen && isFinite(screen.height) ? screen.height : 0
@@ -552,6 +567,12 @@ PluginComponent {
         onTriggered: root.refreshCycle()
     }
 
+    Timer {
+        id: codexCheckRetryTimer
+        repeat: false
+        onTriggered: root.refreshCycle()
+    }
+
     // A due armed reset must check before summary refreshes the shared provider
     // cache. Otherwise every reset check could arrive inside the cooldown and
     // never receive the fresh data required to authorize consumption.
@@ -568,7 +589,7 @@ PluginComponent {
             runCodexReset("status")
             return
         }
-        if (showCodex && codexResetStatus.armed === true) {
+        if (showCodex && codexResetChecksActive()) {
             _refreshAfterCodexReset = true
             runCodexReset("check")
             return
@@ -610,8 +631,10 @@ PluginComponent {
             try {
                 var status = JSON.parse(root._codexResetOutput.trim())
                 if (typeof status.armed !== "boolean") throw new Error("Invalid reset status")
-                if (status.stateKnown === false)
+                if (status.stateKnown === false) {
                     status.armed = root.codexResetStatus.armed
+                    status.expiryGuard = root.codexResetStatus.expiryGuard
+                }
                 root.codexResetStatus = status
                 root.codexResetReady = status.stateKnown === true
             } catch (e) {
@@ -619,13 +642,31 @@ PluginComponent {
                 // Do not guess the armed state after a failed status request.
                 root.codexResetStatus = {
                     armed: root.codexResetStatus.armed,
+                    expiryGuard: root.codexResetStatus.expiryGuard,
                     stateKnown: false,
                     message: "Reset status unavailable. Check the helper version and retry."
                 }
             }
+            // The refresh timer fires one interval after the last fetch, which
+            // the summary made a moment after the previous check, so a check
+            // can miss the end of the shared cooldown by seconds every cycle
+            // and the summary takes the fresh read instead. When the check
+            // reports that the cooldown ends soon, hold the summary back and
+            // run the cycle again just after it, once per cycle.
+            var retryIn = root._codexResetAction === "check" && root.codexResetStatus.retryAt
+                    ? Date.parse(root.codexResetStatus.retryAt) - Date.now() : NaN
+            if (isFinite(retryIn) && retryIn <= 60000 && !root._codexCheckDeferred) {
+                root._codexCheckDeferred = true
+                root._refreshAfterCodexReset = false
+                root._refreshCyclePending = false
+                codexCheckRetryTimer.interval = Math.max(1000, retryIn + 2000)
+                codexCheckRetryTimer.restart()
+                return
+            }
+            if (root._codexResetAction === "check") root._codexCheckDeferred = false
             var continueWithResetCheck = root._refreshAfterCodexReset
                     && root._codexResetAction === "status" && root.codexResetReady
-                    && root.showCodex && root.codexResetStatus.armed === true
+                    && root.showCodex && root.codexResetChecksActive()
             if (continueWithResetCheck) {
                 Qt.callLater(function() { root.runCodexReset("check") })
             } else if (root._refreshCyclePending) {
@@ -2177,7 +2218,24 @@ PluginComponent {
         return "Next expiry" + (expiry !== "" ? " · " + expiry : " not reported")
     }
 
-    readonly property string codexAutoResetHelp: "Uses one reset at 99% general usage or 10 min before its expiry. Turns off after one attempt; DMS must be running."
+    readonly property string codexAutoResetHelp: "Uses one reset at 99% general usage or 10 min before its expiry (the expiry switch's wider window while that is on). Turns off after one attempt; DMS must be running."
+
+    readonly property string codexExpiryGuardHelp: "Uses each earned reset shortly before it expires (30 min, or three refresh intervals if longer), only when general Codex usage has something to reset. Never fires at 99%. Stays on; DMS must be running."
+
+    function codexExpiryGuardDetailText() {
+        var message = codexResetStatus.expiryGuardMessage || "Using resets before they expire is off"
+        if (codexResetStatus.expiryGuardUnresolved === true && codexResetStatus.expiryGuardLastAttemptAt
+                && codexResetStatus.expiryGuardCreditId !== codexResetStatus.expiryGuardNextCreditId)
+            message = "Last attempt (" + (codexResetStatus.expiryGuardTitle || "Usage reset") + ", "
+                    + formatShortDateTime(codexResetStatus.expiryGuardLastAttemptAt) + "): " + message
+        if (codexResetStatus.expiryGuardError)
+            message += "\n" + codexResetStatus.expiryGuardError
+        if (codexResetStatus.expiryGuard === true && codexResetStatus.expiryGuardNextExpiresAt) {
+            message = (codexResetStatus.expiryGuardNextTitle || "Usage reset") + " · expires "
+                    + formatShortDateTime(codexResetStatus.expiryGuardNextExpiresAt) + "\n" + message
+        }
+        return message
+    }
 
     function codexResetDetailText() {
         var message = codexResetStatus.message || "Automatic reset is off"
@@ -3642,6 +3700,63 @@ PluginComponent {
                                                     : root.codexResetStatus.armed === true ? "warning" : "info"
                                             text: root.codexResetDetailText()
                                             visible: root.codexResetNeedsAttention()
+                                        }
+
+                                        DankToggle {
+                                            id: codexExpiryGuardToggle
+                                            width: parent.width
+                                            text: codexResetProcess.running ? "Checking reset..." : !root.codexResetReady ? "Cancel expiry use" : "Use resets before they expire"
+                                            checked: root.codexResetStatus.expiryGuard === true
+                                            toggling: codexResetProcess.running
+                                            enabled: !codexResetProcess.running && (root.codexResetReady || root.codexResetStatus.stateKnown === false)
+                                            onClicked: root.runCodexReset(!root.codexResetReady || root.codexResetStatus.expiryGuard ? "expiry-off" : "expiry-on")
+                                            activeFocusOnTab: true
+                                            Accessible.role: Accessible.CheckBox
+                                            Accessible.name: text
+                                            Accessible.checked: checked
+                                            Accessible.onPressAction: handleClick()
+                                            Accessible.onToggleAction: handleClick()
+                                            Keys.onSpacePressed: handleClick()
+                                            Keys.onReturnPressed: handleClick()
+                                            Accessible.description: root.codexExpiryGuardHelp
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                color: "transparent"
+                                                radius: Theme.cornerRadius
+                                                border.width: codexExpiryGuardToggle.activeFocus ? 2 : 0
+                                                border.color: Theme.primary
+                                            }
+
+                                            HoverHandler { id: expiryGuardHover }
+                                            Controls.ToolTip {
+                                                id: expiryGuardTooltip
+                                                visible: expiryGuardHover.hovered
+                                                delay: 500
+                                                text: root.codexExpiryGuardHelp
+                                                contentItem: StyledText {
+                                                    text: expiryGuardTooltip.text
+                                                    textFormat: Text.PlainText
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    color: Theme.surfaceText
+                                                    wrapMode: Text.WordWrap
+                                                    width: Math.min(implicitWidth, 300)
+                                                }
+                                                background: StyledRect {
+                                                    color: Theme.surfaceContainerHigh
+                                                    radius: Theme.cornerRadius
+                                                    border.color: Theme.outlineVariant
+                                                    border.width: 1
+                                                }
+                                            }
+                                        }
+
+                                        NoticeRow {
+                                            width: parent.width
+                                            level: root.codexResetStatus.expiryGuardState === "error" || root.codexResetStatus.expiryGuardError ? "error"
+                                                    : root.codexResetStatus.expiryGuardState === "attempted" ? "warning" : "info"
+                                            text: root.codexExpiryGuardDetailText()
+                                            visible: root.codexResetStatus.stateKnown !== false && root.codexExpiryGuardNeedsAttention()
                                         }
                                     }
 

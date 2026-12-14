@@ -201,7 +201,7 @@ func TestShouldConsumeCodexResetPolicy(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, _ := shouldConsumeCodexReset(test.limits, test.credit, now)
+			got, _ := shouldConsumeCodexReset(test.limits, test.credit, now, codexResetSafetyWindow)
 			if got != test.want {
 				t.Fatalf("shouldConsume = %v, want %v", got, test.want)
 			}
@@ -757,4 +757,574 @@ func isUUID(value string) bool {
 		}
 	}
 	return true
+}
+
+func guardLimits(now time.Time, usedPercent float64, credits ...codexRateLimitResetCredit) codexRateLimitsResult {
+	resetAt := now.Add(3 * time.Hour).Unix()
+	weekly := int64(10080)
+	limits := generalLimits(codexRateLimitWindow{UsedPercent: usedPercent, WindowDurationMins: &weekly, ResetsAt: &resetAt})
+	limits.RateLimitResetCredits.Credits = credits
+	limits.RateLimitResetCredits.AvailableCount = len(credits)
+	return limits
+}
+
+func guardCredit(id string, expiresAt time.Time) codexRateLimitResetCredit {
+	return codexRateLimitResetCredit{ID: id, Title: "Earned " + id, ResetType: "codexRateLimits", Status: "available", ExpiresAt: expiresAt.Unix()}
+}
+
+func guardOnState() codexResetState {
+	state := defaultCodexResetState()
+	state.Guard.On = true
+	state.Guard.State = "watching"
+	return state
+}
+
+func saveTestResetState(t *testing.T, path string, state codexResetState) {
+	t.Helper()
+	if err := withCodexResetLock(path, func() error { return saveCodexResetState(path, state) }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// guardCheck runs one check at now against a fresh fake client returning limits.
+func guardCheck(t *testing.T, path string, now time.Time, limits codexRateLimitsResult, consume func(string, string) (string, error)) (codexResetStatus, error, *fakeCodexResetClient) {
+	t.Helper()
+	client := &fakeCodexResetClient{reads: []codexRateLimitsResult{limits}, consume: consume}
+	status, err := runCodexResetAction("check", resetDeps(path, now, func(context.Context) (codexResetClient, error) {
+		return client, nil
+	}))
+	return status, err, client
+}
+
+func TestCodexResetGuardWindowCoversRefreshInterval(t *testing.T) {
+	for _, test := range []struct {
+		interval time.Duration
+		want     time.Duration
+	}{
+		{0, 30 * time.Minute},
+		{3 * time.Minute, 30 * time.Minute},
+		{5 * time.Minute, 30 * time.Minute},
+		{20 * time.Minute, time.Hour},
+		{time.Hour, 3 * time.Hour},
+	} {
+		if got := codexResetGuardWindow(test.interval); got != test.want {
+			t.Fatalf("window(%v) = %v, want %v", test.interval, got, test.want)
+		}
+	}
+}
+
+func TestCodexResetGuardIsOffByDefault(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	status, err := runCodexResetAction("status", resetDeps(path, now, nil))
+	if err != nil || status.ExpiryGuard || status.ExpiryGuardState != "off" || status.ExpiryGuardWindowMinutes != 0 {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	// With neither control on, check never contacts Codex.
+	status, err = runCodexResetAction("check", resetDeps(path, now, func(context.Context) (codexResetClient, error) {
+		t.Fatal("check with both controls off opened a client")
+		return nil, nil
+	}))
+	if err != nil || status.ExpiryGuard || status.Armed {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	// A state file written before the guard existed reads as guard off.
+	if err := os.WriteFile(path, []byte(`{"version":1,"armed":false,"state":"off","message":"Automatic Codex reset is off"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err = runCodexResetAction("status", resetDeps(path, now, nil))
+	if err != nil || !status.StateKnown || status.ExpiryGuard {
+		t.Fatalf("legacy status = %+v, err = %v", status, err)
+	}
+}
+
+func TestCodexResetGuardTogglesIndependentlyOfOneShot(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	armed := armedResetState(now, "pinned")
+	saveTestResetState(t, path, armed)
+	deps := resetDeps(path, now, func(context.Context) (codexResetClient, error) {
+		t.Fatal("toggling the guard opened a client")
+		return nil, nil
+	})
+
+	status, err := runCodexResetAction("expiry-on", deps)
+	if err != nil || !status.ExpiryGuard || !status.Armed || status.CreditID != "pinned" || status.ExpiryGuardWindowMinutes != 30 {
+		t.Fatalf("expiry-on status = %+v, err = %v", status, err)
+	}
+	if status, err = runCodexResetAction("expiry-on", deps); err != nil || !status.ExpiryGuard {
+		t.Fatalf("repeated expiry-on = %+v, err = %v", status, err)
+	}
+	status, err = runCodexResetAction("disarm", deps)
+	if err != nil || status.Armed || !status.ExpiryGuard {
+		t.Fatalf("disarm status = %+v, err = %v", status, err)
+	}
+	saveTestResetState(t, path, func() codexResetState {
+		state := armedResetState(now, "pinned")
+		state.Guard.On = true
+		return state
+	}())
+	status, err = runCodexResetAction("expiry-off", deps)
+	if err != nil || status.ExpiryGuard || status.ExpiryGuardState != "off" || !status.Armed {
+		t.Fatalf("expiry-off status = %+v, err = %v", status, err)
+	}
+	saved, err := loadCodexResetState(path)
+	if err != nil || saved.IdempotencyKey != armed.IdempotencyKey || saved.Guard.On {
+		t.Fatalf("saved = %+v, err = %v", saved, err)
+	}
+}
+
+func TestCodexResetGuardUsesCreditNearExpiry(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	dir := t.TempDir()
+	path := dir + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	limits := guardLimits(now, 5, guardCredit("later", now.Add(5*time.Hour)), guardCredit("soon", now.Add(20*time.Minute)))
+	var usedKey string
+	status, err, client := guardCheck(t, path, now, limits, func(id, key string) (string, error) {
+		saved, err := loadCodexResetState(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !saved.Guard.On || saved.Guard.State != "attempted" || saved.Guard.CreditID != "soon" || saved.Guard.IdempotencyKey != key {
+			t.Fatalf("state at consume = %+v", saved.Guard)
+		}
+		if len(saved.Guard.Attempted) != 1 || saved.Guard.Attempted[0].CreditID != "soon" || saved.Guard.Attempted[0].By != "expiryGuard" {
+			t.Fatalf("attempts at consume = %+v", saved.Guard.Attempted)
+		}
+		cache, err := loadCodexUsageCache(dir + "/codex-usage.json")
+		if err != nil || !cache.Invalidated {
+			t.Fatalf("usage cache not invalidated before consume: %+v, %v", cache, err)
+		}
+		if id != "soon" || !isUUID(key) {
+			t.Fatalf("consume args = %q, %q", id, key)
+		}
+		usedKey = key
+		return "reset", nil
+	})
+	if err != nil || client.consumeCall != 1 {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+	if !status.ExpiryGuard || status.ExpiryGuardState != "completed" || status.ExpiryGuardOutcome != "reset" ||
+		status.ExpiryGuardCreditID != "soon" || status.ExpiryGuardLastAttemptAt == "" || status.Armed || status.HistoryError != "" {
+		t.Fatalf("status = %+v", status)
+	}
+	history, err := loadUsageHistoryState(dir + "/usage-history.json")
+	if err != nil || len(history.Events) != 1 || history.Events[0].Source != "plugin_reset" {
+		t.Fatalf("history = %+v, err = %v", history.Events, err)
+	}
+	saved, err := loadCodexResetState(path)
+	if err != nil || saved.Guard.IdempotencyKey != usedKey {
+		t.Fatalf("saved = %+v, err = %v", saved.Guard, err)
+	}
+}
+
+func TestCodexResetGuardIgnoresThresholdOutsideWindow(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	expiresAt := now.Add(45 * time.Minute)
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 100, guardCredit("credit", expiresAt)), nil)
+	if err != nil || client.consumeCall != 0 {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+	if !status.ExpiryGuard || status.ExpiryGuardState != "watching" || status.ExpiryGuardNextCreditID != "credit" ||
+		status.ExpiryGuardNextExpiresAt != expiresAt.UTC().Format(time.RFC3339) || !strings.Contains(status.ExpiryGuardMessage, "about to expire") {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestCodexResetGuardWindowFollowsRefreshInterval(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	client := &fakeCodexResetClient{reads: []codexRateLimitsResult{guardLimits(now, 5, guardCredit("credit", now.Add(50*time.Minute)))}}
+	deps := resetDeps(path, now, func(context.Context) (codexResetClient, error) { return client, nil })
+	deps.RefreshInterval = 20 * time.Minute
+	status, err := runCodexResetAction("check", deps)
+	if err != nil || client.consumeCall != 1 || status.ExpiryGuardWindowMinutes != 60 {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+}
+
+func TestCodexResetGuardNeedsLiveGeneralUsage(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	resetFar := now.Add(time.Hour).Unix()
+	credit := guardCredit("credit", now.Add(10*time.Minute))
+	sparkOnly := codexRateLimitsResult{
+		RateLimitsByLimitID: map[string]codexRateLimitSnapshot{
+			"gpt-5.3-codex-spark": {LimitID: "gpt-5.3-codex-spark", Primary: &codexRateLimitWindow{UsedPercent: 100, ResetsAt: &resetFar}},
+		},
+		RateLimitResetCredits: codexRateLimitResetCredits{AvailableCount: 1, Credits: []codexRateLimitResetCredit{credit}},
+	}
+	for name, limits := range map[string]codexRateLimitsResult{
+		"zero usage": guardLimits(now, 0, credit),
+		"spark only": sparkOnly,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := t.TempDir() + "/codex-reset.json"
+			saveTestResetState(t, path, guardOnState())
+			status, err, client := guardCheck(t, path, now, limits, nil)
+			if err != nil || client.consumeCall != 0 || !status.ExpiryGuard || status.ExpiryGuardState != "watching" {
+				t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+			}
+		})
+	}
+}
+
+func TestCodexResetGuardStaysOnForTheNextCredit(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	first := guardCredit("first", now.Add(20*time.Minute))
+	second := guardCredit("second", now.Add(40*time.Minute))
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 5, first, second), nil)
+	if err != nil || client.consumeCall != 1 || status.ExpiryGuardCreditID != "first" || !status.ExpiryGuard {
+		t.Fatalf("first status = %+v, err = %v", status, err)
+	}
+	// The provider may still list the redeemed credit; the guard moves on.
+	later := now.Add(15 * time.Minute)
+	var consumed []string
+	status, err, client = guardCheck(t, path, later, guardLimits(later, 5, first, second), func(id, _ string) (string, error) {
+		consumed = append(consumed, id)
+		return "reset", nil
+	})
+	if err != nil || client.consumeCall != 1 || len(consumed) != 1 || consumed[0] != "second" || !status.ExpiryGuard || status.ExpiryGuardState != "completed" {
+		t.Fatalf("second status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+	// Once both credits are past expiry their attempt records are pruned.
+	after := now.Add(2 * time.Hour)
+	if _, err, _ := guardCheck(t, path, after, guardLimits(after, 5), nil); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := loadCodexResetState(path)
+	if err != nil || len(saved.Guard.Attempted) != 0 || !saved.Guard.On {
+		t.Fatalf("saved = %+v, err = %v", saved.Guard, err)
+	}
+}
+
+func TestCodexResetGuardNeverRetriesUnknownOutcome(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	credit := guardCredit("credit", now.Add(25*time.Minute))
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 5, credit), func(string, string) (string, error) {
+		return "", context.DeadlineExceeded
+	})
+	if err == nil || client.consumeCall != 1 || !status.ExpiryGuard || status.ExpiryGuardState != "error" ||
+		status.ExpiryGuardMessage != codexResetGuardOutcomeUnknown || status.HistoryError != "" ||
+		status.ExpiryGuardError == "" || status.Error != "" {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	// The uncertain result stays visible, and the credit is not retried.
+	later := now.Add(10 * time.Minute)
+	status, err, client = guardCheck(t, path, later, guardLimits(later, 5, credit), nil)
+	if err != nil || client.consumeCall != 0 || !status.ExpiryGuard || status.ExpiryGuardNextCreditID != "" ||
+		status.ExpiryGuardState != "error" || status.ExpiryGuardMessage != codexResetGuardOutcomeUnknown {
+		t.Fatalf("retry status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+	// Once that credit has expired, the guard returns to ordinary status.
+	expired := now.Add(30 * time.Minute)
+	status, err, _ = guardCheck(t, path, expired, guardLimits(expired, 5), nil)
+	if err != nil || status.ExpiryGuardState != "watching" || status.ExpiryGuardMessage == codexResetGuardOutcomeUnknown {
+		t.Fatalf("after expiry status = %+v, err = %v", status, err)
+	}
+}
+
+// A one-shot attempt saved before the guard's attempt list existed leaves only
+// the one-shot's own record; the guard must not retry that credit.
+func TestCodexResetGuardSkipsLegacyOneShotAttempt(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "legacy")
+	state.Armed = false
+	state.State = "error"
+	state.Message = codexResetOutcomeUnknown
+	state.LastAttemptAt = now.Add(-time.Hour).UTC().Format(time.RFC3339)
+	state.Guard.On = true
+	saveTestResetState(t, path, state)
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 5, guardCredit("legacy", now.Add(20*time.Minute))), nil)
+	if err != nil || client.consumeCall != 0 || status.ExpiryGuardNextCreditID != "" {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+}
+
+// A guard error is reported in its own field, never as a one-shot error.
+func TestCodexResetGuardErrorsStayOffTheOneShot(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	status, err := runCodexResetAction("check", resetDeps(path, now, func(context.Context) (codexResetClient, error) {
+		return nil, errors.New("unavailable")
+	}))
+	if err == nil || status.Error != "" || status.ExpiryGuardError == "" || status.State != "off" || status.ExpiryGuardState != "error" {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+}
+
+func TestCodexResetGuardSkipsUnsupportedOutcomeCredit(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	credit := guardCredit("credit", now.Add(25*time.Minute))
+	status, err, _ := guardCheck(t, path, now, guardLimits(now, 5, credit), func(string, string) (string, error) {
+		return "surprise", nil
+	})
+	if err == nil || status.ExpiryGuardState != "error" || !status.ExpiryGuard {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	later := now.Add(10 * time.Minute)
+	if _, err, client := guardCheck(t, path, later, guardLimits(later, 5, credit), nil); err != nil || client.consumeCall != 0 {
+		t.Fatalf("retried after unknown outcome: err = %v", err)
+	}
+}
+
+func TestCodexResetGuardAndOneShotConsumeOncePerCheck(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "pinned")
+	state.ExpiresAt = now.Add(20 * time.Minute).UTC().Format(time.RFC3339)
+	state.Guard.On = true
+	saveTestResetState(t, path, state)
+	pinned := guardCredit("pinned", now.Add(20*time.Minute))
+	other := guardCredit("other", now.Add(25*time.Minute))
+
+	// The one-shot fires at 99% and the guard waits for the next check.
+	var consumed []string
+	record := func(id, _ string) (string, error) {
+		consumed = append(consumed, id)
+		return "reset", nil
+	}
+	status, err, _ := guardCheck(t, path, now, guardLimits(now, 99, pinned, other), record)
+	if err != nil || len(consumed) != 1 || consumed[0] != "pinned" || status.Armed || !status.ExpiryGuard || status.State != "completed" {
+		t.Fatalf("status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+	// The guard never redeems the credit the one-shot already attempted.
+	later := now.Add(10 * time.Minute)
+	status, err, _ = guardCheck(t, path, later, guardLimits(later, 5, pinned, other), record)
+	if err != nil || len(consumed) != 2 || consumed[1] != "other" {
+		t.Fatalf("status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+}
+
+func TestCodexResetGuardSkipsCreditPinnedByOneShot(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "pinned")
+	state.ExpiresAt = now.Add(5 * time.Hour).UTC().Format(time.RFC3339)
+	state.Guard.On = true
+	saveTestResetState(t, path, state)
+	pinned := guardCredit("pinned", now.Add(5*time.Hour))
+	other := guardCredit("other", now.Add(20*time.Minute))
+	var consumed []string
+	status, err, _ := guardCheck(t, path, now, guardLimits(now, 5, pinned, other), func(id, _ string) (string, error) {
+		consumed = append(consumed, id)
+		return "reset", nil
+	})
+	if err != nil || len(consumed) != 1 || consumed[0] != "other" || !status.Armed || status.CreditID != "pinned" {
+		t.Fatalf("status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+}
+
+// The guard leaves a pinned credit to the one-shot, so with the guard on the
+// one-shot's expiry fallback uses the guard's wider window; a credit pinned by
+// the one-shot cannot fall through the gap between the two windows.
+func TestCodexResetOneShotUsesGuardWindowWhenGuardIsOn(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	pinned := guardCredit("pinned", now.Add(20*time.Minute))
+	for _, guardOn := range []bool{false, true} {
+		path := t.TempDir() + "/codex-reset.json"
+		state := armedResetState(now, "pinned")
+		state.ExpiresAt = now.Add(20 * time.Minute).UTC().Format(time.RFC3339)
+		state.Guard.On = guardOn
+		saveTestResetState(t, path, state)
+		var consumed []string
+		var keys []string
+		status, err, _ := guardCheck(t, path, now, guardLimits(now, 5, pinned), func(id, key string) (string, error) {
+			consumed = append(consumed, id)
+			keys = append(keys, key)
+			return "reset", nil
+		})
+		if !guardOn {
+			if err != nil || len(consumed) != 0 || !status.Armed || status.State != "waiting" {
+				t.Fatalf("guard off: status = %+v, err = %v, consumed = %v", status, err, consumed)
+			}
+			continue
+		}
+		if err != nil || len(consumed) != 1 || consumed[0] != "pinned" || keys[0] != state.IdempotencyKey ||
+			status.Armed || status.State != "completed" || !status.ExpiryGuard || status.ExpiryGuardLastAttemptAt != "" {
+			t.Fatalf("guard on: status = %+v, err = %v, consumed = %v", status, err, consumed)
+		}
+	}
+}
+
+func TestCodexResetGuardWaitsRatherThanUsingCachedLimits(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	deps := resetDeps(path, now, func(context.Context) (codexResetClient, error) {
+		return nil, errors.New("cooldown check must not open a provider client")
+	})
+	deps.RefreshPath = path + ".usage"
+	if _, _, err := collectCachedCodexRateLimits(deps.RefreshPath, now, time.Hour, false, func() (codexRateLimitsResult, error) {
+		return guardLimits(now, 5, guardCredit("credit", now.Add(10*time.Minute))), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	deps.RefreshInterval = time.Hour
+	status, err := runCodexResetAction("check", deps)
+	if err != nil || !status.ExpiryGuard || status.ExpiryGuardState != "waiting" || !strings.Contains(status.ExpiryGuardMessage, "fresh") {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	// The check reports when the cooldown ends, so the widget can retry it
+	// then instead of letting a summary take the fresh read.
+	if status.RetryAt != now.Add(time.Hour).UTC().Format(time.RFC3339) {
+		t.Fatalf("retryAt = %q", status.RetryAt)
+	}
+}
+
+// When the provider changes the pinned credit's expiry, the one-shot can no
+// longer use it, so the guard must not leave it to the one-shot.
+func TestCodexResetGuardUsesPinnedCreditTheOneShotCannotMatch(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "pinned")
+	state.ExpiresAt = now.Add(5 * time.Hour).UTC().Format(time.RFC3339)
+	state.Guard.On = true
+	saveTestResetState(t, path, state)
+	var consumed []string
+	var keys []string
+	status, err, _ := guardCheck(t, path, now, guardLimits(now, 5, guardCredit("pinned", now.Add(20*time.Minute))), func(id, key string) (string, error) {
+		consumed = append(consumed, id)
+		keys = append(keys, key)
+		return "reset", nil
+	})
+	if err != nil || len(consumed) != 1 || consumed[0] != "pinned" || keys[0] == state.IdempotencyKey || status.ExpiryGuardCreditID != "pinned" {
+		t.Fatalf("status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+}
+
+func TestCodexResetOffActionsRecoverMalformedGuardState(t *testing.T) {
+	for _, action := range []string{"expiry-off", "disarm"} {
+		t.Run(action, func(t *testing.T) {
+			path := t.TempDir() + "/codex-reset.json"
+			damaged := `{"version":1,"state":"off","message":"","expiryGuard":{"on":true,"attempted":[{"creditId":"","expiresAt":"soon"}]}}`
+			if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			status, err := runCodexResetAction("status", resetDeps(path, time.Now(), nil))
+			if err == nil || status.StateKnown {
+				t.Fatalf("damaged status = %+v, err = %v", status, err)
+			}
+			if _, err := runCodexResetAction("expiry-on", resetDeps(path, time.Now(), nil)); err == nil {
+				t.Fatal("expiry-on accepted unreadable state")
+			}
+			status, err = runCodexResetAction(action, resetDeps(path, time.Now(), nil))
+			if err != nil || !status.StateKnown || status.Armed || status.ExpiryGuard || status.ExpiryGuardState != "off" {
+				t.Fatalf("recovered status = %+v, err = %v", status, err)
+			}
+			if _, err := loadCodexResetState(path); err != nil {
+				t.Fatalf("replacement state unreadable: %v", err)
+			}
+		})
+	}
+}
+
+func TestCodexResetArmKeepsGuard(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	client := &fakeCodexResetClient{reads: []codexRateLimitsResult{guardLimits(now, 5, guardCredit("credit", now.Add(time.Hour)))}}
+	status, err := runCodexResetAction("arm", resetDeps(path, now, func(context.Context) (codexResetClient, error) { return client, nil }))
+	if err != nil || !status.Armed || !status.ExpiryGuard {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+}
+
+// The legacy attempt is migrated into the shared list, so turning the
+// one-shot's record off with disarm cannot make the credit selectable again.
+func TestCodexResetLegacyAttemptSurvivesDisarm(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "legacy")
+	state.Armed = false
+	state.State = "error"
+	state.Message = codexResetOutcomeUnknown
+	state.LastAttemptAt = now.Add(-time.Hour).UTC().Format(time.RFC3339)
+	state.Guard.On = true
+	saveTestResetState(t, path, state)
+	if _, err := runCodexResetAction("disarm", resetDeps(path, now, nil)); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := loadCodexResetState(path)
+	if err != nil || saved.CreditID != "" || !saved.Guard.On || len(saved.Guard.Attempted) != 1 || saved.Guard.Attempted[0].CreditID != "legacy" {
+		t.Fatalf("saved = %+v, err = %v", saved, err)
+	}
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 5, guardCredit("legacy", now.Add(20*time.Minute))), nil)
+	if err != nil || client.consumeCall != 0 || status.ExpiryGuardNextCreditID != "" {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
+}
+
+func TestCodexResetArmSkipsTriedCredits(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := guardOnState()
+	tried := guardCredit("tried", now.Add(time.Hour))
+	state.Guard.Attempted = appendCodexResetAttempt(nil, tried, now.Add(-time.Minute), "expiryGuard")
+	saveTestResetState(t, path, state)
+	client := &fakeCodexResetClient{reads: []codexRateLimitsResult{guardLimits(now, 5, tried, guardCredit("fresh", now.Add(2*time.Hour)))}}
+	status, err := runCodexResetAction("arm", resetDeps(path, now, func(context.Context) (codexResetClient, error) { return client, nil }))
+	if err != nil || !status.Armed || status.CreditID != "fresh" || !status.ExpiryGuard {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+}
+
+func TestCodexResetGuardHistoryErrorStaysOnTheGuard(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	dir := t.TempDir()
+	path := dir + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	// A directory where the history file belongs makes recording fail.
+	if err := os.Mkdir(dir+"/usage-history.json", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 5, guardCredit("soon", now.Add(20*time.Minute))), func(string, string) (string, error) {
+		return "reset", nil
+	})
+	if err != nil || client.consumeCall != 1 || status.HistoryError != "" || status.ExpiryGuardError == "" || status.Error != "" ||
+		status.ExpiryGuardUnresolved {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+}
+
+func TestCodexResetLoadRewordsLegacyUnknownOutcome(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "legacy")
+	state.Armed = false
+	state.State = "error"
+	state.Message = codexResetLegacyOutcomeUnknown
+	state.LastAttemptAt = now.UTC().Format(time.RFC3339)
+	saveTestResetState(t, path, state)
+	status, err := runCodexResetAction("status", resetDeps(path, now, nil))
+	if err != nil || status.Message != codexResetOutcomeUnknown {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+}
+
+// After the guard tried a pinned credit, the one-shot never sends it again,
+// even if the credit later matches its pin and reaches 99%.
+func TestCodexResetOneShotTurnsOffAfterGuardTriedItsCredit(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	state := armedResetState(now, "pinned")
+	state.Guard.On = true
+	pinned := guardCredit("pinned", mustParseTime(t, state.ExpiresAt))
+	state.Guard.Attempted = appendCodexResetAttempt(nil, pinned, now.Add(-time.Minute), "expiryGuard")
+	saveTestResetState(t, path, state)
+	status, err, client := guardCheck(t, path, now, guardLimits(now, 99, pinned), nil)
+	if err != nil || client.consumeCall != 0 || status.Armed || status.State != "off" || !status.ExpiryGuard {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
+	}
 }

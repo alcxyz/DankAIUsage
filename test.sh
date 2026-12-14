@@ -126,7 +126,16 @@ assert 'text: root.diagnosticReport' in component_text
 assert 'Accessible.name: "Diagnostic report preview"' in component_text
 assert 'component DiagnosticsPanel: Column' in component_text
 assert 'runCodexReset("status")' in component_text
-assert 'if (showCodex && codexResetStatus.armed === true)' in component_text
+assert 'if (showCodex && codexResetChecksActive())' in component_text
+# The expiry guard is a helper-owned mode, separate from the one-shot: the
+# periodic check runs while either is on, and its toggle uses its own actions.
+assert 'return codexResetStatus.armed === true || codexResetStatus.expiryGuard === true' in component_text
+assert 'root.showCodex && root.codexResetChecksActive()' in component_text
+for text in (component_text, settings_text):
+    assert 'root.codexResetStatus.expiryGuard ? "expiry-off" : "expiry-on"' in text
+    assert re.search(r'DankToggle\s*\{\s*id: codexExpiryGuardToggle', text)
+    assert 'status.expiryGuard = root.codexResetStatus.expiryGuard' in text
+assert 'expiryGuard' not in json.dumps(plugin["settings_schema"]), 'the guard is not a DMS preference'
 assert 'runCodexReset("check")' in component_text
 assert 'codexResetStatus.armed ? "disarm" : "arm"' in component_text
 assert 'root.codexResetReady = status.stateKnown === true' in component_text
@@ -540,7 +549,7 @@ const settingsResetScope = {
     _codexResetAction: "",
 };
 const settingsResetAction = bindQmlFunction("runCodexReset", settingsResetScope, settingsQml);
-for (const action of ["status", "arm", "disarm"]) {
+for (const action of ["status", "arm", "disarm", "expiry-on", "expiry-off"]) {
     settingsResetScope.codexResetProcess.running = false;
     settingsResetAction(action);
     equal(JSON.stringify(settingsResetScope.codexResetProcess.command),
@@ -550,7 +559,7 @@ for (const action of ["status", "arm", "disarm"]) {
     equal(settingsResetScope.codexResetProcess.running, true, "settings starts action");
 }
 settingsResetAction("arm");
-equal(settingsResetScope._codexResetAction, "disarm", "busy settings cannot submit a second action");
+equal(settingsResetScope._codexResetAction, "expiry-off", "busy settings cannot submit a second action");
 
 function resetVisible(advancedDropdown, codexResetStatus, provider = fundedProvider) {
     const scope = {advancedDropdown, codexResetStatus, resetClock};
@@ -576,6 +585,11 @@ equal(resetVisible(false, {armed: true, stateKnown: true}), true, "armed reset r
 equal(resetVisible(false, {armed: false, stateKnown: false}), true, "unknown reset state remains recoverable");
 equal(resetVisible(false, {armed: false, stateKnown: true, error: "failed"}), true, "reset errors remain visible");
 equal(resetVisible(false, {armed: false, stateKnown: true, state: "attempted"}), true, "uncertain reset outcome remains visible");
+equal(resetVisible(false, {armed: false, expiryGuard: true, stateKnown: true}), true, "an enabled expiry guard remains visible");
+const checksActive = status => bindQmlFunction("codexResetChecksActive", {codexResetStatus: status})();
+equal(checksActive({armed: false, expiryGuard: false}), false, "no periodic check with both Codex controls off");
+equal(checksActive({armed: true, expiryGuard: false}), true, "an armed one-shot needs the periodic check");
+equal(checksActive({armed: false, expiryGuard: true}), true, "the expiry guard alone needs the periodic check");
 
 const claudeReset = {id: "grant-1", resetType: "claudeLimitReset", expiresAt: "2026-09-20T12:00:00Z"};
 const claudeProvider = {id: "claude", meta: {availableResetCount: 1, claudeReset: {eligible: true, nextGrantId: "grant-1"}}, resets: [claudeReset]};
