@@ -81,7 +81,7 @@ type codexResetGuard struct {
 
 // codexResetAttemptedCredit records a credit that either control sent to the
 // consume RPC. The guard never chooses one again, whatever the outcome; the
-// record is dropped once the credit is past its expiry.
+// newest codexResetAttemptedCreditLimit records are kept, also past expiry.
 type codexResetAttemptedCredit struct {
 	CreditID    string `json:"creditId"`
 	ExpiresAt   string `json:"expiresAt"`
@@ -564,6 +564,11 @@ func checkCodexReset(state *codexResetState, deps codexResetDeps, fresh *codexRe
 	candidate.Outcome = ""
 	candidate.LastAttemptAt = now.UTC().Format(time.RFC3339)
 	candidate.Refreshed = false
+	if candidate.Guard.NextCreditID == credit.ID {
+		candidate.Guard.NextCreditID = ""
+		candidate.Guard.NextTitle = ""
+		candidate.Guard.NextExpiresAt = ""
+	}
 	candidate.Guard.Attempted = appendCodexResetAttempt(state.Guard.Attempted, credit, now, "oneShot")
 	if err := saveCodexResetState(deps.StatePath, candidate); err != nil {
 		return nil, false, codexResetSaveError("could not persist one-shot reset state", err)

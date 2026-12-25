@@ -653,10 +653,10 @@ PluginComponent {
                     message: "Reset status unavailable. Check the helper version and retry."
                 }
             }
-            // The refresh timer fires one interval after the last fetch, which
-            // the summary made a moment after the previous check, so a check
-            // can miss the end of the shared cooldown by seconds every cycle
-            // and the summary takes the fresh read instead. When the check
+            // The refresh timer counts from its last tick or restart, but the
+            // shared cooldown counts from the fetch a moment later, so a check
+            // can miss the end of the cooldown by seconds every cycle and the
+            // summary takes the fresh read instead. When the check
             // reports that the cooldown ends soon, hold the summary back and
             // run the cycle again just after it, once per cycle.
             var retryIn = root._codexResetAction === "check" && root.codexResetStatus.retryAt

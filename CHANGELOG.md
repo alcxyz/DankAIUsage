@@ -6,6 +6,10 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- After **Auto-use one reset** uses a reset, **Use resets before they expire** no longer keeps showing that reset as the one it is watching until the next check.
+
 ## [2.3.0] - 2026-12-25
 
 ### Added

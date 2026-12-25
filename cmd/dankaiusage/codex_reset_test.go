@@ -1103,6 +1103,9 @@ func TestCodexResetGuardAndOneShotConsumeOncePerCheck(t *testing.T) {
 	state := armedResetState(now, "pinned")
 	state.ExpiresAt = now.Add(20 * time.Minute).UTC().Format(time.RFC3339)
 	state.Guard.On = true
+	state.Guard.NextCreditID = "pinned"
+	state.Guard.NextTitle = "Usage reset"
+	state.Guard.NextExpiresAt = state.ExpiresAt
 	saveTestResetState(t, path, state)
 	pinned := guardCredit("pinned", now.Add(20*time.Minute))
 	other := guardCredit("other", now.Add(25*time.Minute))
@@ -1116,6 +1119,9 @@ func TestCodexResetGuardAndOneShotConsumeOncePerCheck(t *testing.T) {
 	status, err, _ := guardCheck(t, path, now, guardLimits(now, 99, pinned, other), record)
 	if err != nil || len(consumed) != 1 || consumed[0] != "pinned" || status.Armed || !status.ExpiryGuard || status.State != "completed" {
 		t.Fatalf("status = %+v, err = %v, consumed = %v", status, err, consumed)
+	}
+	if status.ExpiryGuardNextCreditID != "" || status.ExpiryGuardNextExpiresAt != "" {
+		t.Fatalf("the used credit is still shown as the watched one: %+v", status)
 	}
 	// The guard never redeems the credit the one-shot already attempted.
 	later := now.Add(10 * time.Minute)

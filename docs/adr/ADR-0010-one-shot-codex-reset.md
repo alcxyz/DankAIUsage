@@ -60,9 +60,9 @@ Two independent controls, both off by default, share one helper state:
 - One check runs the one-shot first, unchanged. If it attempted a consumption,
   the guard does nothing in that check, so a check sends at most one consume
   RPC. Both decide from the same fresh provider read.
-- The widget's refresh timer fires one interval after the last fetch, which
-  the summary made a moment after the previous check, so the check can miss
-  the end of the shared cooldown (ADR-0015) by seconds in every cycle. When a
+- The widget's refresh timer counts from its last tick or restart, but the
+  shared cooldown (ADR-0015) counts from the fetch a moment later, so the check
+  can miss the end of the cooldown by seconds in every cycle. When a
   check is kept from a fresh read by a cooldown that ends within a minute, the
   helper reports when it ends (`retryAt`), and the widget holds the summary
   back and runs the cycle again just after it, once per cycle, so the check
