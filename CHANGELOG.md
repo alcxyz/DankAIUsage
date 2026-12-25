@@ -6,6 +6,8 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-25
+
 ### Added
 
 - **Use resets before they expire** is a new Codex switch, separate from **Auto-use one reset**: it stays on and uses each earned reset shortly before it expires, only when Codex has usage to reset, so held resets are no longer lost. It never fires at 99% usage and is off by default.
