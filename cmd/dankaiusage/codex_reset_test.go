@@ -992,14 +992,32 @@ func TestCodexResetGuardStaysOnForTheNextCredit(t *testing.T) {
 	if err != nil || client.consumeCall != 1 || len(consumed) != 1 || consumed[0] != "second" || !status.ExpiryGuard || status.ExpiryGuardState != "completed" {
 		t.Fatalf("second status = %+v, err = %v, consumed = %v", status, err, consumed)
 	}
-	// Once both credits are past expiry their attempt records are pruned.
-	after := now.Add(2 * time.Hour)
-	if _, err, _ := guardCheck(t, path, after, guardLimits(after, 5), nil); err != nil {
+	if status.ExpiryGuardNextCreditID != "" || status.ExpiryGuardNextExpiresAt != "" {
+		t.Fatalf("a used credit is still shown as the watched one: %+v", status)
+	}
+}
+
+// The provider may list a tried credit again with a later expiry, even after
+// the first expiry has passed; neither control may try it a second time.
+func TestCodexResetGuardNeverRetriesExtendedCredit(t *testing.T) {
+	now := mustParseTime(t, "2026-09-08T12:00:00Z")
+	path := t.TempDir() + "/codex-reset.json"
+	saveTestResetState(t, path, guardOnState())
+	_, err, client := guardCheck(t, path, now, guardLimits(now, 5, guardCredit("credit", now.Add(20*time.Minute))), func(string, string) (string, error) {
+		return "", context.DeadlineExceeded
+	})
+	if err == nil || client.consumeCall != 1 {
+		t.Fatalf("err = %v, consumes = %d", err, client.consumeCall)
+	}
+	// A check after the first expiry, before the provider extends it.
+	expired := now.Add(25 * time.Minute)
+	if _, err, _ := guardCheck(t, path, expired, guardLimits(expired, 5), nil); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := loadCodexResetState(path)
-	if err != nil || len(saved.Guard.Attempted) != 0 || !saved.Guard.On {
-		t.Fatalf("saved = %+v, err = %v", saved.Guard, err)
+	later := now.Add(35 * time.Minute)
+	status, err, client := guardCheck(t, path, later, guardLimits(later, 5, guardCredit("credit", now.Add(45*time.Minute))), nil)
+	if err != nil || client.consumeCall != 0 || status.ExpiryGuardNextCreditID != "" {
+		t.Fatalf("status = %+v, err = %v, consumes = %d", status, err, client.consumeCall)
 	}
 }
 

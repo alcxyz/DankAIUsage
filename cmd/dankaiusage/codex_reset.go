@@ -363,7 +363,7 @@ func armCodexReset(state *codexResetState, deps codexResetDeps) error {
 	now := deps.Now()
 	// Arming never pins a credit either control already tried; an uncertain
 	// one can still be used by hand from Codex's usage settings.
-	credit, ok := selectCodexResetCreditExcluding(limits.RateLimitResetCredits, now, codexResetAttemptedSet(pruneCodexResetAttempts(state.Guard.Attempted, now)))
+	credit, ok := selectCodexResetCreditExcluding(limits.RateLimitResetCredits, now, codexResetAttemptedSet(state.Guard.Attempted))
 	if !ok {
 		candidate := defaultCodexResetState()
 		candidate.Guard = state.Guard
@@ -695,8 +695,7 @@ func checkCodexResetGuard(state *codexResetState, deps codexResetDeps, fresh *co
 	}
 
 	candidate := *state
-	candidate.Guard.Attempted = pruneCodexResetAttempts(state.Guard.Attempted, now)
-	skip := codexResetAttemptedSet(candidate.Guard.Attempted)
+	skip := codexResetAttemptedSet(state.Guard.Attempted)
 	// A credit pinned by the armed one-shot belongs to that control while the
 	// one-shot can still use it, that is while its ID and expiry still match.
 	if state.Armed && state.CreditID != "" {
@@ -747,6 +746,10 @@ func checkCodexResetGuard(state *codexResetState, deps codexResetDeps, fresh *co
 	candidate.Guard.Outcome = ""
 	candidate.Guard.LastAttemptAt = now.UTC().Format(time.RFC3339)
 	candidate.Guard.Unresolved = true
+	// This credit is no longer being watched, whatever the outcome.
+	candidate.Guard.NextCreditID = ""
+	candidate.Guard.NextTitle = ""
+	candidate.Guard.NextExpiresAt = ""
 	candidate.Guard.Attempted = appendCodexResetAttempt(candidate.Guard.Attempted, credit, now, "expiryGuard")
 	if err := saveCodexResetState(deps.StatePath, candidate); err != nil {
 		return nil, codexResetSaveError("could not persist reset attempt", err)
@@ -826,6 +829,9 @@ func setCodexResetGuardStatus(guard *codexResetGuard, state, message string, now
 	guard.Message = message
 }
 
+// appendCodexResetAttempt records a tried credit. Records are kept past the
+// credit's expiry, because the provider can list the same credit again with a
+// later one; only the newest codexResetAttemptedCreditLimit are kept.
 func appendCodexResetAttempt(attempts []codexResetAttemptedCredit, credit codexRateLimitResetCredit, now time.Time, by string) []codexResetAttemptedCredit {
 	updated := make([]codexResetAttemptedCredit, 0, len(attempts)+1)
 	updated = append(updated, attempts...)
@@ -839,20 +845,6 @@ func appendCodexResetAttempt(attempts []codexResetAttemptedCredit, credit codexR
 		updated = updated[len(updated)-codexResetAttemptedCreditLimit:]
 	}
 	return updated
-}
-
-// pruneCodexResetAttempts drops records for credits past their expiry; such a
-// credit can no longer be selected, so forgetting it cannot cause a retry.
-func pruneCodexResetAttempts(attempts []codexResetAttemptedCredit, now time.Time) []codexResetAttemptedCredit {
-	var kept []codexResetAttemptedCredit
-	for _, attempt := range attempts {
-		expiresAt, err := time.Parse(time.RFC3339, attempt.ExpiresAt)
-		if err == nil && !expiresAt.After(now) {
-			continue
-		}
-		kept = append(kept, attempt)
-	}
-	return kept
 }
 
 func readCodexLimitsForReset(deps codexResetDeps, requireFresh bool) (codexRateLimitsResult, usageRefreshInfo, codexResetClient, error) {

@@ -1,7 +1,7 @@
 # ADR-0010: Opt-in Codex reset scheduling: one-shot and expiry guard
 
 **Status:** Accepted
-**Date:** 2026-09-08, updated 2026-12-14 (persistent expiry guard added, issue #54)
+**Date:** 2026-09-08, updated 2026-12-14 (persistent expiry guard added, issue #54) and 2026-12-25 (attempt records kept past expiry, refresh timer follows a delayed check)
 **History:** [archive/ADR-0010-one-shot-codex-reset-history.md](archive/ADR-0010-one-shot-codex-reset-history.md)
 **Applies to:** `cmd/dankaiusage`, `DankAIUsageWidget.qml`, settings
 **Amends:** ADR-0008's read-only reset decision
@@ -66,19 +66,21 @@ Two independent controls, both off by default, share one helper state:
   check is kept from a fresh read by a cooldown that ends within a minute, the
   helper reports when it ends (`retryAt`), and the widget holds the summary
   back and runs the cycle again just after it, once per cycle, so the check
-  takes the fresh read.
+  takes the fresh read. The refresh timer restarts from that delayed check, so
+  the delays do not add up until a check is skipped.
 - Re-read provider limits before acting and decide with a clock sample taken
   after the read. Unknown or stale reset timestamps, or limits served from the
   cooldown cache, are insufficient for an automatic account mutation.
   Spark-only usage never triggers consumption. These are conservative local
   heuristics, not provider guarantees of eligibility or optimal timing.
 - Never attempt a credit twice automatically. Each attempt adds the credit to
-  a bounded record of attempted credits, dropped once the credit has expired.
+  a record of the 64 most recent attempted credits. Records are kept past the
+  credit's expiry, because the provider can list it again with a later one.
   The guard stays on after any outcome for one credit and shows the last
   result in its status; an uncertain result is shown explicitly.
-- Treat `reset` and `alreadyRedeemed` as success, then fetch provider limits
-  again within the cooldown. Do not infer fresh percentages from a successful
-  consume response.
+- Treat `reset` and `alreadyRedeemed` as success. The usage cache is already
+  invalidated, so the first refresh after the cooldown fetches new limits. Do
+  not infer fresh percentages from a successful consume response.
 - Each off action turns off only its own control. On unreadable or
   unsupported saved state, either off action replaces it with defaults, which
   turns both controls off.

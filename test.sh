@@ -210,6 +210,8 @@ assert component_text.count('interval: root.refreshInterval * 1000') == 1
 assert 'onTriggered: root.refreshCycle()' in component_text
 assert 'onClicked: root.refreshCycle()' in component_text
 assert 'if (codexResetProcess.running)' in component_text
+assert re.search(r'id: codexCheckRetryTimer.*?onTriggered: \{\s*refreshTimer\.restart\(\)\s*root\.refreshCycle\(\)', component_text, re.S), 'a delayed check moves the refresh timer with it'
+assert re.search(r'id: refreshTimer\s*interval: root\.refreshInterval \* 1000', component_text)
 refresh_cycle_at = component_text.index('function refreshCycle()')
 reset_check_at = component_text.index('runCodexReset("check")', refresh_cycle_at)
 summary_refresh_at = component_text.index('refreshUsage()', refresh_cycle_at)

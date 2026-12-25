@@ -36,8 +36,9 @@ bars ([ADR-0025](adr/ADR-0025-credit-balance-bars-from-observed-top-ups.md)).
 - **Minor reset-time adjustment:** reset-time fluctuations of up to five
   seconds are treated as timing noise. They stay in history with any notes
   preserved but do not trigger a question.
-- **Plugin reset applied / outcome unknown:** the result of an explicit
-  one-shot plugin attempt, kept separate from inferred observations.
+- **Plugin reset applied / outcome unknown:** the result of an attempt by
+  **Auto-use one reset** or **Use resets before they expire**, kept separate
+  from inferred observations.
 
 The log records when a change was observed, not its exact occurrence time.
 Unchanged reset counts do not prove provider generosity: a new credit could

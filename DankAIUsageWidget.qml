@@ -561,6 +561,7 @@ PluginComponent {
     }
 
     Timer {
+        id: refreshTimer
         interval: root.refreshInterval * 1000
         running: true
         repeat: true
@@ -570,7 +571,12 @@ PluginComponent {
     Timer {
         id: codexCheckRetryTimer
         repeat: false
-        onTriggered: root.refreshCycle()
+        // Count the next interval from here. Otherwise each delay adds to the
+        // last until a cooldown ends too late to wait for and a check is lost.
+        onTriggered: {
+            refreshTimer.restart()
+            root.refreshCycle()
+        }
     }
 
     // A due armed reset must check before summary refreshes the shared provider

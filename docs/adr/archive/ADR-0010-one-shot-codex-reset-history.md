@@ -1,4 +1,4 @@
-**History of** [ADR-0010](../ADR-0010-one-shot-codex-reset.md): text replaced on 2026-12-14.
+**History of** [ADR-0010](../ADR-0010-one-shot-codex-reset.md): text replaced on 2026-12-14 and 2026-12-25.
 
 # ADR-0010: Opt-in, one-shot Codex reset scheduling
 
@@ -61,3 +61,15 @@ authorization narrow and uses the existing helper.
 
 - [Codex app-server: earned rate-limit resets](https://learn.chatgpt.com/docs/app-server#8-earned-rate-limit-resets-chatgpt)
 - [Codex-Spark has separate usage limits](https://learn.chatgpt.com/docs/agent-configuration/speed#codex-spark)
+
+# Text replaced on 2026-12-25
+
+From **Decision** in the version of 2026-12-14:
+
+- Never attempt a credit twice automatically. Each attempt adds the credit to
+  a bounded record of attempted credits, dropped once the credit has expired.
+- Treat `reset` and `alreadyRedeemed` as success, then fetch provider limits
+  again within the cooldown.
+
+Dropping a record at its expiry let the guard try a credit again when the
+provider listed it with a later expiry.
