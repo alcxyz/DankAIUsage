@@ -16,6 +16,10 @@ as its GitHub release notes.
 
 - **Use resets before they expire** is a new Codex switch, separate from **Auto-use one reset**: it stays on and uses each earned reset shortly before it expires, only when Codex has usage to reset, so held resets are no longer lost. It never fires at 99% usage and is off by default.
 
+### Changed
+
+- The plugin now uses the current shell widgets, so DMS no longer logs deprecation errors for it. This needs DMS 2.0 or later; on DMS 1.x, stay on 2.2.0 or an earlier release.
+
 ### Fixed
 
 - Temporary files left behind when a save is interrupted, for example by a shell restart, are now removed by later saves. They were never cleaned up and could grow to hundreds of megabytes.
