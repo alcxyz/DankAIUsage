@@ -6,6 +6,8 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-25
+
 ### Changed
 
 - **Requires DMS 2.0 or newer.** The plugin now uses the widgets that replaced the deprecated ones ([#53](https://github.com/alcxyz/DankAIUsage/pull/53) by bbedward) and will not load on DMS 1.x. If you are still on 1.x, stay on [2.3.0](https://github.com/alcxyz/DankAIUsage/releases/tag/v2.3.0) and do not update the plugin: the DMS 1.x plugin manager always installs the newest version.
@@ -19,10 +21,6 @@ as its GitHub release notes.
 ### Added
 
 - **Use resets before they expire** is a new Codex switch, separate from **Auto-use one reset**: it stays on and uses each earned reset shortly before it expires, only when Codex has usage to reset, so held resets are no longer lost. It never fires at 99% usage and is off by default.
-
-### Changed
-
-- The plugin now uses the current shell widgets, so DMS no longer logs deprecation errors for it. This needs DMS 2.0 or later; on DMS 1.x, stay on 2.2.0 or an earlier release.
 
 ### Fixed
 
