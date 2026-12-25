@@ -3703,7 +3703,7 @@ PluginComponent {
                                             visible: root.codexResetNeedsAttention()
                                         }
 
-                                        DankToggle {
+                                        DToggle {
                                             id: codexExpiryGuardToggle
                                             width: parent.width
                                             text: codexResetProcess.running ? "Checking reset..." : !root.codexResetReady ? "Cancel expiry use" : "Use resets before they expire"

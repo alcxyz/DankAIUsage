@@ -133,7 +133,7 @@ assert 'return codexResetStatus.armed === true || codexResetStatus.expiryGuard =
 assert 'root.showCodex && root.codexResetChecksActive()' in component_text
 for text in (component_text, settings_text):
     assert 'root.codexResetStatus.expiryGuard ? "expiry-off" : "expiry-on"' in text
-    assert re.search(r'DankToggle\s*\{\s*id: codexExpiryGuardToggle', text)
+    assert re.search(r'DToggle\s*\{\s*id: codexExpiryGuardToggle', text)
     assert 'status.expiryGuard = root.codexResetStatus.expiryGuard' in text
 assert 'expiryGuard' not in json.dumps(plugin["settings_schema"]), 'the guard is not a DMS preference'
 assert 'runCodexReset("check")' in component_text

@@ -772,7 +772,7 @@ PluginSettings {
                         : root.codexResetStatus.armed === true ? Theme.warning : Theme.surfaceVariantText
             }
 
-            DankToggle {
+            DToggle {
                 id: codexExpiryGuardToggle
 
                 width: parent.width
