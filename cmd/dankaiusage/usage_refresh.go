@@ -341,6 +341,7 @@ func atomicWriteStateFile(path, pattern string, data []byte) error {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return err
 	}
+	removeStaleStateTemps(dir, pattern, time.Now())
 	tmp, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return err

@@ -667,6 +667,7 @@ func saveTokenTrackingState(path string, state tokenTrackingState) error {
 		return err
 	}
 	dir := filepath.Dir(path)
+	removeStaleStateTemps(dir, ".token-tracking-*.tmp", time.Now())
 	tmp, err := os.CreateTemp(dir, ".token-tracking-*.tmp")
 	if err != nil {
 		return err

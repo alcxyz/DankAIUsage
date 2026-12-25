@@ -1163,6 +1163,7 @@ func saveCodexResetState(path string, state codexResetState) error {
 		return err
 	}
 	dir := filepath.Dir(path)
+	removeStaleStateTemps(dir, ".codex-reset-*.tmp", time.Now())
 	tmp, err := os.CreateTemp(dir, ".codex-reset-*.tmp")
 	if err != nil {
 		return err

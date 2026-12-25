@@ -12,6 +12,7 @@ as its GitHub release notes.
 
 ### Fixed
 
+- Temporary files left behind when a save is interrupted, for example by a shell restart, are now removed by later saves. They were never cleaned up and could grow to hundreds of megabytes.
 - An armed **Auto-use one reset** could wait forever on "Waiting for the next fresh Codex usage check", because the usage summary always took the fresh read a moment before the reset check; the check now retries just after the cooldown ends.
 
 ## [2.2.0] - 2026-11-02

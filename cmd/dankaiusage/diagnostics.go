@@ -509,6 +509,7 @@ func withDiagnosticLock(path string, fn func() error) error {
 
 func atomicWriteDiagnosticFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
+	removeStaleStateTemps(dir, ".diagnostics-*.tmp", time.Now())
 	tmp, err := os.CreateTemp(dir, ".diagnostics-*.tmp")
 	if err != nil {
 		return err

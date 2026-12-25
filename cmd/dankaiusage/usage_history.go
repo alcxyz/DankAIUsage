@@ -1045,6 +1045,7 @@ func saveUsageHistoryState(path string, state usageHistoryState) error {
 		return err
 	}
 	dir := filepath.Dir(path)
+	removeStaleStateTemps(dir, ".usage-history-*.tmp", time.Now())
 	tmp, err := os.CreateTemp(dir, ".usage-history-*.tmp")
 	if err != nil {
 		return err
