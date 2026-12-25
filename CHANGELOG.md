@@ -6,6 +6,10 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Requires DMS 2.0 or newer.** The plugin now uses the widgets that replaced the deprecated ones ([#53](https://github.com/alcxyz/DankAIUsage/pull/53) by bbedward) and will not load on DMS 1.x. If you are still on 1.x, stay on [2.3.0](https://github.com/alcxyz/DankAIUsage/releases/tag/v2.3.0) and do not update the plugin: the DMS 1.x plugin manager always installs the newest version.
+
 ### Fixed
 
 - After **Auto-use one reset** uses a reset, **Use resets before they expire** no longer keeps showing that reset as the one it is watching until the next check.

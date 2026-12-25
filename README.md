@@ -1,10 +1,14 @@
 # DankAIUsage
 
-A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) widget
+A [Dux Shell (DMS, formerly DankMaterialShell)](https://github.com/duxlabs-dev/dux-shell) widget
 for Codex and Claude subscription quotas, extra-usage credits, and local token
 history. A small Go helper (`dankaiusage`) collects the data using the
 provider CLIs and their existing local sign-ins. No proxy, no extra
 monitoring app.
+
+Requires DMS 2.0 or newer. On DMS 1.x use
+[2.3.0](https://github.com/alcxyz/DankAIUsage/releases/tag/v2.3.0), the last version that
+supports it.
 
 ![Advanced dropdown with Codex and Claude quotas, local token history, and reset controls](docs/screenshot.png)
 
@@ -89,8 +93,8 @@ release.
 ```sh
 python3 scripts/package.py --output dist/dev
 install -Dm755 dist/dev/bin/dankaiusage ~/.local/bin/dankaiusage
-mkdir -p ~/.config/DankMaterialShell/plugins/DankAIUsage
-cp -R dist/dev/share/dms-plugins/DankAIUsage/. ~/.config/DankMaterialShell/plugins/DankAIUsage/
+mkdir -p ~/.config/dms/plugins/DankAIUsage
+cp -R dist/dev/share/dms-plugins/DankAIUsage/. ~/.config/dms/plugins/DankAIUsage/
 ```
 
 Choose a fresh output directory for each build. Make sure `~/.local/bin` is on
