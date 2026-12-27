@@ -6,6 +6,10 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Arch Linux users can install the helper and the plugin together from the AUR, as `dux-shell-plugin-dankaiusage`.
+
 ## [3.0.1] - 2026-12-27
 
 ### Fixed

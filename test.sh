@@ -1069,6 +1069,13 @@ else
     pass "stdlib-only helper"
 fi
 
+echo "AUR publishing"
+if bash tests/test_aur_publish.sh; then
+    pass "AUR publishing"
+else
+    fail "AUR publishing" "tests/test_aur_publish.sh failed"
+fi
+
 echo "documentation"
 shopt -s nullglob
 ADR_FILES=(docs/adr/ADR-*.md)

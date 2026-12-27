@@ -26,6 +26,7 @@
 | [ADR-0026](ADR-0026-shared-quota-bar-heatmap.md) | Shared quota-bar heatmap with theme and pace options | widget + settings |
 | [ADR-0027](ADR-0027-remove-five-hour-windows-prime-and-statusline.md) | Five-hour windows only where reported, and no statusline fallback | widget + cmd/dankaiusage + settings |
 | [ADR-0028](ADR-0028-prime-only-an-idle-reported-five-hour-window.md) | Prime only an idle, reported five-hour window | cmd/dankaiusage + widget + settings |
+| [ADR-0029](ADR-0029-aur-package.md) | Publish an AUR package from the released source | packaging |
 
 Superseded and retired ADRs, and the history of rewritten ones, are in the
 [archive](archive/README.md).

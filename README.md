@@ -88,6 +88,17 @@ the tag with the desired published release). An untagged branch build uses the
 development package by default, even when its manifest base version matches a
 release.
 
+**Arch Linux (AUR)**
+
+```sh
+yay -S dux-shell-plugin-dankaiusage
+```
+
+[This package](https://aur.archlinux.org/packages/dux-shell-plugin-dankaiusage)
+installs the helper and the plugin. Files from an earlier manual install are used
+instead of it, so first remove `~/.config/dms/plugins/DankAIUsage` and
+`~/.local/bin/dankaiusage`.
+
 **Manual** (Go version from `go.mod`, plus Python 3)
 
 ```sh
