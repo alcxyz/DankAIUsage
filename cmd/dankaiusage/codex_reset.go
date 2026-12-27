@@ -1237,7 +1237,7 @@ func openCodexResetClient(ctx context.Context) (codexResetClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newCodexAppServerClient(ctx, path, "app-server", "--listen", "stdio://", "--analytics-default-enabled")
+	return newCodexAppServerClient(ctx, path, "app-server", "--listen", "stdio://")
 }
 
 func newCodexAppServerClient(parent context.Context, command string, args ...string) (*codexAppServerClient, error) {

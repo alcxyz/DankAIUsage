@@ -6,6 +6,11 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Reading Codex limits and using reset credits no longer turns on Codex analytics. Until now, the helper started Codex with a flag that enables them unless you had turned them off in Codex. Your own Codex setting now decides, and without one they stay off.
+- The plugin no longer ships an unused 10 MB copy of the helper in its folder. Installing the helper works as before.
+
 ## [3.0.0] - 2026-12-25
 
 ### Changed

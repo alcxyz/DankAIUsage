@@ -1135,7 +1135,7 @@ func fetchCodexRateLimits() (codexRateLimitsResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "codex", "app-server", "--listen", "stdio://", "--analytics-default-enabled")
+	cmd := exec.CommandContext(ctx, "codex", "app-server", "--listen", "stdio://")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return codexRateLimitsResult{}, errors.New("Codex usage protocol is unavailable")
