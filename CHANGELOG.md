@@ -6,6 +6,8 @@ as its GitHub release notes.
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-27
+
 ### Fixed
 
 - Reading Codex limits and using reset credits no longer turns on Codex analytics. Until now, the helper started Codex with a flag that enables them unless you had turned them off in Codex. Your own Codex setting now decides, and without one they stay off.
