@@ -10,7 +10,7 @@ as its GitHub release notes.
 
 ### Fixed
 
-- Reading Codex limits and using reset credits no longer turns on Codex analytics. Until now, the helper started Codex with a flag that enables them unless you had turned them off in Codex. Your own Codex setting now decides, and without one they stay off.
+- Reading Codex limits and using reset credits no longer turns on Codex usage metrics. Until now, the helper started Codex with a flag for that, which is meant for Codex's own apps. Codex can still send other analytics, as it does when you use it yourself. To turn all of them off, set `enabled = false` under `[analytics]` in your Codex `config.toml`.
 - The plugin no longer ships an unused 10 MB copy of the helper in its folder. Installing the helper works as before.
 
 ## [3.0.0] - 2026-12-25
